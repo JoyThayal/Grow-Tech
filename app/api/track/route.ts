@@ -2,28 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { supabase } from "@/lib/supabaseClient";
 
-// অনুমোদিত ডোমেইনগুলোর তালিকা (CORS সুরক্ষা)
-const ALLOWED_ORIGINS = [
-  "https://thegrowtech.in",
-  "https://sutranet.thegrowtech.in",
-  "https://digitalsolutions.thegrowtech.in",
-  "https://computersolutions.thegrowtech.in",
-  "http://localhost:3000",
-  "http://localhost:3001",
-];
-
 function getCorsHeaders(origin: string | null) {
-  const allowedOrigin =
-    origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
+  const isAllowed =
+    origin &&
+    (origin.endsWith(".thegrowtech.in") ||
+      origin === "https://thegrowtech.in" ||
+      origin.startsWith("http://localhost:"));
 
   return {
-    "Access-Control-Allow-Origin": allowedOrigin,
+    "Access-Control-Allow-Origin": isAllowed
+      ? origin
+      : "https://thegrowtech.in",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Credentials": "true",
   };
 }
 
-// Preflight CORS রিকোয়েস্ট হ্যান্ডেল করা
+// Preflight CORS রিকোয়েস্ট হ্যান্ডেল করা
 export async function OPTIONS(req: NextRequest) {
   const origin = req.headers.get("origin");
   return new NextResponse(null, {
@@ -110,7 +106,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Vercel হেডার থেকে আইপি, দেশ ও শহর নেওয়া
+    // Vercel হেডার থেকে আইপি, দেশ ও শহর নেওয়া
     const forwardedFor = req.headers.get("x-forwarded-for");
     const ip = forwardedFor ? forwardedFor.split(",")[0].trim() : "unknown-ip";
     const country = decodeURIComponent(
