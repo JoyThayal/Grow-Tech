@@ -18,8 +18,14 @@ import {
   Lock,
   ArrowUpRight,
   MapPin,
+  Radio,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
+import VisitorMap, { MapPinItem } from "@/components/analytics/VisitorMap";
+import LiveActiveFeed from "@/components/analytics/LiveActiveFeed";
+import TrafficTrendChart, {
+  DailyTrendItem,
+} from "@/components/analytics/TrafficTrendChart";
 
 interface AnalyticsRow {
   id: string;
@@ -42,7 +48,57 @@ const SITE_LABELS: Record<string, string> = {
   "computer-solutions": "Computer Solutions",
 };
 
-// sessionStorage থেকে নিরাপদে আনলক স্ট্যাটাস পড়ার হেল্পার
+// শহরের নাম পরিষ্কার ও মানসম্মত করার হেল্পার
+function normalizeCityName(rawCity: string): string {
+  const c = rawCity.trim();
+  if (c.toLowerCase() === "bhātpāra" || c.toLowerCase() === "bhatpara") {
+    return "Barrackpore";
+  }
+  return c || "Unknown";
+}
+
+// শহরের নাম অনুযায়ী আসল Latitude ও Longitude বের করার ফাংশন
+function getCityCoordinates(
+  city: string,
+  country: string,
+): { lat: number; lng: number } {
+  const c = city.toLowerCase();
+  const cnt = country.toLowerCase();
+
+  if (
+    c.includes("barrackpore") ||
+    c.includes("bhatpara") ||
+    c.includes("bhātpāra")
+  ) {
+    return { lat: 22.7674, lng: 88.3883 };
+  }
+  if (c.includes("madhyamgram")) return { lat: 22.6922, lng: 88.4465 };
+  if (c.includes("kolkata") || c.includes("howrah"))
+    return { lat: 22.5726, lng: 88.3639 };
+  if (c.includes("durgapur")) return { lat: 23.5204, lng: 87.3119 };
+  if (c.includes("siliguri")) return { lat: 26.7271, lng: 88.3953 };
+  if (c.includes("delhi") || c.includes("noida") || c.includes("gurgaon"))
+    return { lat: 28.6139, lng: 77.209 };
+  if (c.includes("mumbai") || c.includes("pune"))
+    return { lat: 19.076, lng: 72.8777 };
+  if (c.includes("bengaluru") || c.includes("bangalore"))
+    return { lat: 12.9716, lng: 77.5946 };
+  if (c.includes("hyderabad")) return { lat: 17.385, lng: 78.4867 };
+  if (c.includes("chennai")) return { lat: 13.0827, lng: 80.2707 };
+  if (c.includes("dhaka") || cnt.includes("bangladesh"))
+    return { lat: 23.8103, lng: 90.4125 };
+  if (cnt.includes("india") || cnt === "in")
+    return { lat: 22.5726, lng: 88.3639 };
+  if (cnt.includes("united states") || cnt === "us")
+    return { lat: 37.0902, lng: -95.7129 };
+  if (cnt.includes("united kingdom") || cnt === "gb")
+    return { lat: 51.5074, lng: -0.1278 };
+  if (cnt.includes("singapore") || cnt === "sg")
+    return { lat: 1.3521, lng: 103.8198 };
+
+  return { lat: 22.5726, lng: 88.3639 };
+}
+
 function subscribeUnlock(callback: () => void) {
   window.addEventListener("storage", callback);
   window.addEventListener("gt-unlock-change", callback);
@@ -76,6 +132,7 @@ export default function AnalyticsDashboardPage() {
   const [dateRange, setDateRange] = useState<"1d" | "7d" | "30d" | "all">(
     "30d",
   );
+  const [nowMs, setNowMs] = useState<number>(0);
 
   const expectedPin = process.env.NEXT_PUBLIC_ANALYTICS_PIN || "growtech2026";
 
@@ -98,6 +155,7 @@ export default function AnalyticsDashboardPage() {
       if (!error && Array.isArray(data)) {
         setRows(data as AnalyticsRow[]);
       }
+      setNowMs(Date.now());
       setLoading(false);
     },
     [],
@@ -107,7 +165,7 @@ export default function AnalyticsDashboardPage() {
     if (!isUnlocked) return;
     let isCancelled = false;
 
-    const run = async () => {
+    const fetchLatest = async () => {
       let query = supabase
         .from("site_analytics")
         .select("*")
@@ -126,13 +184,17 @@ export default function AnalyticsDashboardPage() {
         if (!error && Array.isArray(data)) {
           setRows(data as AnalyticsRow[]);
         }
+        setNowMs(Date.now());
         setLoading(false);
       }
     };
 
-    run();
+    fetchLatest();
+    const intervalId = setInterval(fetchLatest, 15000);
+
     return () => {
       isCancelled = true;
+      clearInterval(intervalId);
     };
   }, [isUnlocked, dateRange]);
 
@@ -158,12 +220,27 @@ export default function AnalyticsDashboardPage() {
     setDateRange(newRange);
   };
 
-  // ফিল্টার ও অ্যাগ্রিগেশন হিসাব
   const stats = useMemo(() => {
     const filtered =
       selectedSite === "all"
         ? rows
         : rows.filter((r) => r.site_name === selectedSite);
+
+    const fiveMinutesAgo = nowMs > 0 ? nowMs - 5 * 60 * 1000 : Infinity;
+    const recentRows = filtered.filter(
+      (r) => new Date(r.created_at).getTime() >= fiveMinutesAgo,
+    );
+
+    const activeVisitorsMap = new Map<string, AnalyticsRow>();
+    recentRows.forEach((r) => {
+      if (!activeVisitorsMap.has(r.visitor_hash)) {
+        activeVisitorsMap.set(r.visitor_hash, {
+          ...r,
+          city: normalizeCityName(r.city),
+        });
+      }
+    });
+    const activeUsersList = Array.from(activeVisitorsMap.values());
 
     const totalViews = filtered.length;
     const uniqueVisitors = new Set(filtered.map((r) => r.visitor_hash)).size;
@@ -171,7 +248,8 @@ export default function AnalyticsDashboardPage() {
     const countBy = (key: keyof AnalyticsRow) => {
       const map = new Map<string, number>();
       filtered.forEach((r) => {
-        const val = (r[key] as string) || "Unknown";
+        const rawVal = (r[key] as string) || "Unknown";
+        const val = key === "city" ? normalizeCityName(rawVal) : rawVal;
         map.set(val, (map.get(val) || 0) + 1);
       });
       return Array.from(map.entries())
@@ -179,7 +257,68 @@ export default function AnalyticsDashboardPage() {
         .sort((a, b) => b.count - a.count);
     };
 
+    // ম্যাপের জন্য শহর অনুযায়ী পিন
+    const cityPinMap = new Map<string, MapPinItem>();
+    filtered.forEach((r) => {
+      const cityName = normalizeCityName(r.city || "Unknown");
+      const countryName = r.country || "India";
+      const key = `${cityName}-${countryName}`;
+      const existing = cityPinMap.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        const coords = getCityCoordinates(cityName, countryName);
+        cityPinMap.set(key, {
+          city: cityName,
+          country: countryName,
+          count: 1,
+          lat: coords.lat,
+          lng: coords.lng,
+        });
+      }
+    });
+
+    // ডেইলি ট্রাফিক চার্টের জন্য তারিখ অনুযায়ী গ্রুপ করা
+    const dailyMap = new Map<
+      string,
+      { views: number; visitorsSet: Set<string>; dateObj: Date }
+    >();
+    filtered.forEach((r) => {
+      const d = new Date(r.created_at);
+      // ভারতীয় সময় (IST) অনুযায়ী তারিখ বের করা
+      const dateKey = d.toLocaleDateString("en-CA", {
+        timeZone: "Asia/Kolkata",
+      });
+      const existing = dailyMap.get(dateKey);
+      if (existing) {
+        existing.views += 1;
+        existing.visitorsSet.add(r.visitor_hash);
+      } else {
+        dailyMap.set(dateKey, {
+          views: 1,
+          visitorsSet: new Set([r.visitor_hash]),
+          dateObj: d,
+        });
+      }
+    });
+
+    const dailyTrend: DailyTrendItem[] = Array.from(dailyMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-14) // সর্বোচ্চ শেষ ১৪ দিনের বার দেখাবে যাতে ক্লিন থাকে
+      .map(([fullDate, val]) => ({
+        fullDate,
+        dateLabel: val.dateObj.toLocaleDateString("en-IN", {
+          day: "numeric",
+          month: "short",
+          timeZone: "Asia/Kolkata",
+        }),
+        views: val.views,
+        visitors: val.visitorsSet.size,
+      }));
+
     return {
+      activeCount: activeUsersList.length,
+      activeUsersList: activeUsersList.slice(0, 6),
       totalViews,
       uniqueVisitors,
       viewsPerUser:
@@ -189,8 +328,10 @@ export default function AnalyticsDashboardPage() {
       topCities: countBy("city").slice(0, 8),
       devices: countBy("device_type"),
       bySite: countBy("site_name"),
+      mapPins: Array.from(cityPinMap.values()),
+      dailyTrend,
     };
-  }, [rows, selectedSite]);
+  }, [rows, selectedSite, nowMs]);
 
   if (!isUnlocked) {
     return (
@@ -240,6 +381,10 @@ export default function AnalyticsDashboardPage() {
             <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-emerald-600 font-semibold">
               <BarChart3 className="h-4 w-4" />
               <span>Grow Tech Live Analytics</span>
+              <span className="ml-2 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px]">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-ping" />
+                AUTO-SYNC 15S
+              </span>
             </div>
             <h1 className="text-2xl font-bold text-neutral-950 mt-1">
               {SITE_LABELS[selectedSite] || selectedSite}
@@ -288,8 +433,25 @@ export default function AnalyticsDashboardPage() {
           </div>
         </div>
 
-        {/* টপ ৪টি সামারি কার্ড */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* টপ ৫টি সামারি কার্ড */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="bg-neutral-950 text-white border border-neutral-800 p-5 rounded-lg relative overflow-hidden">
+            <div className="flex items-center justify-between text-emerald-400 text-xs font-semibold">
+              <span className="flex items-center gap-1.5">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+                </span>
+                ACTIVE NOW
+              </span>
+              <Radio className="h-4 w-4 text-emerald-400" />
+            </div>
+            <p className="text-3xl font-bold mt-2">{stats.activeCount}</p>
+            <p className="text-[11px] text-neutral-400 mt-1">
+              In last 5 minutes
+            </p>
+          </div>
+
           <div className="bg-white border border-neutral-200 p-5 rounded-lg">
             <div className="flex items-center justify-between text-neutral-500 text-xs font-medium">
               <span>TOTAL PAGE VIEWS</span>
@@ -325,6 +487,19 @@ export default function AnalyticsDashboardPage() {
             </div>
             <p className="text-3xl font-bold mt-2">{stats.bySite.length}</p>
           </div>
+        </div>
+
+        {/* ডেইলি ট্রাফিক চার্ট */}
+        <TrafficTrendChart data={stats.dailyTrend} />
+
+        {/* রিয়েল-টাইম ভিজিটর ম্যাপ ও লাইভ অ্যাক্টিভিটি ফিড */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <VisitorMap pins={stats.mapPins} />
+          <LiveActiveFeed
+            activeCount={stats.activeCount}
+            activeUsers={stats.activeUsersList}
+            siteLabels={SITE_LABELS}
+          />
         </div>
 
         {/* ডিটেইলড রিপোর্ট গ্রিড */}
