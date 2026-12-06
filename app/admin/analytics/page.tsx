@@ -19,6 +19,7 @@ import {
   ArrowUpRight,
   MapPin,
   Radio,
+  Compass,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import VisitorMap, { MapPinItem } from "@/components/analytics/VisitorMap";
@@ -48,7 +49,6 @@ const SITE_LABELS: Record<string, string> = {
   "computer-solutions": "Computer Solutions",
 };
 
-// শহরের নাম পরিষ্কার ও মানসম্মত করার হেল্পার
 function normalizeCityName(rawCity: string): string {
   const c = rawCity.trim();
   if (c.toLowerCase() === "bhātpāra" || c.toLowerCase() === "bhatpara") {
@@ -57,7 +57,6 @@ function normalizeCityName(rawCity: string): string {
   return c || "Unknown";
 }
 
-// শহরের নাম অনুযায়ী আসল Latitude ও Longitude বের করার ফাংশন
 function getCityCoordinates(
   city: string,
   country: string,
@@ -257,7 +256,6 @@ export default function AnalyticsDashboardPage() {
         .sort((a, b) => b.count - a.count);
     };
 
-    // ম্যাপের জন্য শহর অনুযায়ী পিন
     const cityPinMap = new Map<string, MapPinItem>();
     filtered.forEach((r) => {
       const cityName = normalizeCityName(r.city || "Unknown");
@@ -278,14 +276,12 @@ export default function AnalyticsDashboardPage() {
       }
     });
 
-    // ডেইলি ট্রাফিক চার্টের জন্য তারিখ অনুযায়ী গ্রুপ করা
     const dailyMap = new Map<
       string,
       { views: number; visitorsSet: Set<string>; dateObj: Date }
     >();
     filtered.forEach((r) => {
       const d = new Date(r.created_at);
-      // ভারতীয় সময় (IST) অনুযায়ী তারিখ বের করা
       const dateKey = d.toLocaleDateString("en-CA", {
         timeZone: "Asia/Kolkata",
       });
@@ -304,7 +300,7 @@ export default function AnalyticsDashboardPage() {
 
     const dailyTrend: DailyTrendItem[] = Array.from(dailyMap.entries())
       .sort(([a], [b]) => a.localeCompare(b))
-      .slice(-14) // সর্বোচ্চ শেষ ১৪ দিনের বার দেখাবে যাতে ক্লিন থাকে
+      .slice(-14)
       .map(([fullDate, val]) => ({
         fullDate,
         dateLabel: val.dateObj.toLocaleDateString("en-IN", {
@@ -327,6 +323,7 @@ export default function AnalyticsDashboardPage() {
       topSources: countBy("referrer").slice(0, 8),
       topCities: countBy("city").slice(0, 8),
       devices: countBy("device_type"),
+      browsers: countBy("browser"),
       bySite: countBy("site_name"),
       mapPins: Array.from(cityPinMap.values()),
       dailyTrend,
@@ -373,29 +370,30 @@ export default function AnalyticsDashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-neutral-50 text-neutral-900 p-4 sm:p-8">
-      <div className="max-w-6xl mx-auto space-y-6">
-        {/* হেডার ও ফিল্টার কন্ট্রোল */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-neutral-200 p-5 rounded-lg shadow-2xs">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-emerald-600 font-semibold">
-              <BarChart3 className="h-4 w-4" />
+    <div className="min-h-screen bg-neutral-50 text-neutral-900 p-3 sm:p-6 lg:p-8 overflow-x-hidden">
+      <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
+        {/* মোবাইল ও ডেস্কটপ রেসপন্সিভ হেডার */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white border border-neutral-200 p-4 sm:p-5 rounded-lg shadow-2xs">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] sm:text-xs font-mono uppercase tracking-wider text-emerald-600 font-semibold">
+              <BarChart3 className="h-4 w-4 shrink-0" />
               <span>Grow Tech Live Analytics</span>
-              <span className="ml-2 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px]">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px]">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-ping" />
                 AUTO-SYNC 15S
               </span>
             </div>
-            <h1 className="text-2xl font-bold text-neutral-950 mt-1">
+            <h1 className="text-xl sm:text-2xl font-bold text-neutral-950 mt-1 truncate">
               {SITE_LABELS[selectedSite] || selectedSite}
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          {/* মোবাইলে ২ কলাম + ফুল-উইডথ কন্ট্রোল গ্রিড */}
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
             <select
               value={selectedSite}
               onChange={(e) => setSelectedSite(e.target.value)}
-              className="px-3 py-2 text-xs font-medium border border-neutral-300 rounded-md bg-white focus:outline-none focus:border-neutral-950"
+              className="col-span-2 sm:col-span-1 px-3 py-2 text-xs font-medium border border-neutral-300 rounded-md bg-white focus:outline-none focus:border-neutral-950 w-full sm:w-auto"
             >
               {Object.entries(SITE_LABELS).map(([key, label]) => (
                 <option key={key} value={key}>
@@ -411,7 +409,7 @@ export default function AnalyticsDashboardPage() {
                   e.target.value as "1d" | "7d" | "30d" | "all",
                 )
               }
-              className="px-3 py-2 text-xs font-medium border border-neutral-300 rounded-md bg-white focus:outline-none focus:border-neutral-950"
+              className="px-3 py-2 text-xs font-medium border border-neutral-300 rounded-md bg-white focus:outline-none focus:border-neutral-950 w-full sm:w-auto"
             >
               <option value="1d">Last 24 Hours</option>
               <option value="7d">Last 7 Days</option>
@@ -423,7 +421,7 @@ export default function AnalyticsDashboardPage() {
               type="button"
               onClick={handleManualRefresh}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-neutral-950 text-white rounded-md hover:bg-neutral-800 cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium bg-neutral-950 text-white rounded-md hover:bg-neutral-800 cursor-pointer disabled:opacity-50 w-full sm:w-auto"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
@@ -433,9 +431,9 @@ export default function AnalyticsDashboardPage() {
           </div>
         </div>
 
-        {/* টপ ৫টি সামারি কার্ড */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          <div className="bg-neutral-950 text-white border border-neutral-800 p-5 rounded-lg relative overflow-hidden">
+        {/* টপ ৫টি সামারি কার্ড (মোবাইলে ২x২ + ১ হিরো কার্ড) */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+          <div className="col-span-2 lg:col-span-1 bg-neutral-950 text-white border border-neutral-800 p-4 sm:p-5 rounded-lg relative overflow-hidden">
             <div className="flex items-center justify-between text-emerald-400 text-xs font-semibold">
               <span className="flex items-center gap-1.5">
                 <span className="relative flex h-2.5 w-2.5">
@@ -446,54 +444,60 @@ export default function AnalyticsDashboardPage() {
               </span>
               <Radio className="h-4 w-4 text-emerald-400" />
             </div>
-            <p className="text-3xl font-bold mt-2">{stats.activeCount}</p>
+            <p className="text-2xl sm:text-3xl font-bold mt-2">
+              {stats.activeCount}
+            </p>
             <p className="text-[11px] text-neutral-400 mt-1">
               In last 5 minutes
             </p>
           </div>
 
-          <div className="bg-white border border-neutral-200 p-5 rounded-lg">
-            <div className="flex items-center justify-between text-neutral-500 text-xs font-medium">
-              <span>TOTAL PAGE VIEWS</span>
-              <Eye className="h-4 w-4 text-emerald-600" />
+          <div className="bg-white border border-neutral-200 p-4 sm:p-5 rounded-lg">
+            <div className="flex items-center justify-between text-neutral-500 text-[11px] sm:text-xs font-medium gap-1">
+              <span className="truncate">PAGE VIEWS</span>
+              <Eye className="h-4 w-4 text-emerald-600 shrink-0" />
             </div>
-            <p className="text-3xl font-bold mt-2">
+            <p className="text-2xl sm:text-3xl font-bold mt-2">
               {stats.totalViews.toLocaleString()}
             </p>
           </div>
 
-          <div className="bg-white border border-neutral-200 p-5 rounded-lg">
-            <div className="flex items-center justify-between text-neutral-500 text-xs font-medium">
-              <span>UNIQUE VISITORS</span>
-              <Users className="h-4 w-4 text-blue-600" />
+          <div className="bg-white border border-neutral-200 p-4 sm:p-5 rounded-lg">
+            <div className="flex items-center justify-between text-neutral-500 text-[11px] sm:text-xs font-medium gap-1">
+              <span className="truncate">VISITORS</span>
+              <Users className="h-4 w-4 text-blue-600 shrink-0" />
             </div>
-            <p className="text-3xl font-bold mt-2">
+            <p className="text-2xl sm:text-3xl font-bold mt-2">
               {stats.uniqueVisitors.toLocaleString()}
             </p>
           </div>
 
-          <div className="bg-white border border-neutral-200 p-5 rounded-lg">
-            <div className="flex items-center justify-between text-neutral-500 text-xs font-medium">
-              <span>VIEWS / VISITOR</span>
-              <ArrowUpRight className="h-4 w-4 text-purple-600" />
+          <div className="bg-white border border-neutral-200 p-4 sm:p-5 rounded-lg">
+            <div className="flex items-center justify-between text-neutral-500 text-[11px] sm:text-xs font-medium gap-1">
+              <span className="truncate">VIEWS / USER</span>
+              <ArrowUpRight className="h-4 w-4 text-purple-600 shrink-0" />
             </div>
-            <p className="text-3xl font-bold mt-2">{stats.viewsPerUser}</p>
+            <p className="text-2xl sm:text-3xl font-bold mt-2">
+              {stats.viewsPerUser}
+            </p>
           </div>
 
-          <div className="bg-white border border-neutral-200 p-5 rounded-lg">
-            <div className="flex items-center justify-between text-neutral-500 text-xs font-medium">
-              <span>ACTIVE PROPERTIES</span>
-              <Globe className="h-4 w-4 text-amber-600" />
+          <div className="bg-white border border-neutral-200 p-4 sm:p-5 rounded-lg">
+            <div className="flex items-center justify-between text-neutral-500 text-[11px] sm:text-xs font-medium gap-1">
+              <span className="truncate">PROPERTIES</span>
+              <Globe className="h-4 w-4 text-amber-600 shrink-0" />
             </div>
-            <p className="text-3xl font-bold mt-2">{stats.bySite.length}</p>
+            <p className="text-2xl sm:text-3xl font-bold mt-2">
+              {stats.bySite.length}
+            </p>
           </div>
         </div>
 
         {/* ডেইলি ট্রাফিক চার্ট */}
         <TrafficTrendChart data={stats.dailyTrend} />
 
-        {/* রিয়েল-টাইম ভিজিটর ম্যাপ ও লাইভ অ্যাক্টিভিটি ফিড */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* রিয়েল-টাইম ভিজিটর ম্যাপ ও লাইভ অ্যাক্টিভিটি ফিড */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           <VisitorMap pins={stats.mapPins} />
           <LiveActiveFeed
             activeCount={stats.activeCount}
@@ -503,10 +507,10 @@ export default function AnalyticsDashboardPage() {
         </div>
 
         {/* ডিটেইলড রিপোর্ট গ্রিড */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
           {/* Top Pages */}
-          <div className="bg-white border border-neutral-200 p-5 rounded-lg space-y-3">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-700">
+          <div className="bg-white border border-neutral-200 p-4 sm:p-5 rounded-lg space-y-3 min-w-0">
+            <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-neutral-700">
               Top Visited Pages
             </h2>
             {stats.topPages.length === 0 ? (
@@ -518,12 +522,12 @@ export default function AnalyticsDashboardPage() {
                 {stats.topPages.map((item) => (
                   <div
                     key={item.name}
-                    className="flex items-center justify-between text-xs py-1.5 border-b border-neutral-100 last:border-0"
+                    className="flex items-center justify-between gap-3 text-xs py-1.5 border-b border-neutral-100 last:border-0"
                   >
-                    <span className="font-mono text-neutral-800 truncate pr-4">
+                    <span className="font-mono text-neutral-800 truncate min-w-0">
                       {item.name}
                     </span>
-                    <span className="font-bold bg-neutral-100 px-2 py-0.5 rounded-xs">
+                    <span className="font-bold bg-neutral-100 px-2 py-0.5 rounded-xs shrink-0">
                       {item.count}
                     </span>
                   </div>
@@ -533,8 +537,8 @@ export default function AnalyticsDashboardPage() {
           </div>
 
           {/* Traffic Sources */}
-          <div className="bg-white border border-neutral-200 p-5 rounded-lg space-y-3">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-700">
+          <div className="bg-white border border-neutral-200 p-4 sm:p-5 rounded-lg space-y-3 min-w-0">
+            <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-neutral-700">
               Traffic Sources (Referrers)
             </h2>
             {stats.topSources.length === 0 ? (
@@ -546,12 +550,12 @@ export default function AnalyticsDashboardPage() {
                 {stats.topSources.map((item) => (
                   <div
                     key={item.name}
-                    className="flex items-center justify-between text-xs py-1.5 border-b border-neutral-100 last:border-0"
+                    className="flex items-center justify-between gap-3 text-xs py-1.5 border-b border-neutral-100 last:border-0"
                   >
-                    <span className="text-neutral-800 font-medium">
+                    <span className="text-neutral-800 font-medium truncate min-w-0">
                       {item.name}
                     </span>
-                    <span className="font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-xs">
+                    <span className="font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-xs shrink-0">
                       {item.count}
                     </span>
                   </div>
@@ -561,9 +565,9 @@ export default function AnalyticsDashboardPage() {
           </div>
 
           {/* Cities */}
-          <div className="bg-white border border-neutral-200 p-5 rounded-lg space-y-3">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
-              <MapPin className="h-4 w-4 text-neutral-500" />
+          <div className="bg-white border border-neutral-200 p-4 sm:p-5 rounded-lg space-y-3 min-w-0">
+            <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
+              <MapPin className="h-4 w-4 text-neutral-500 shrink-0" />
               <span>Visitor Cities</span>
             </h2>
             {stats.topCities.length === 0 ? (
@@ -575,10 +579,12 @@ export default function AnalyticsDashboardPage() {
                 {stats.topCities.map((item) => (
                   <div
                     key={item.name}
-                    className="flex items-center justify-between text-xs py-1.5 border-b border-neutral-100 last:border-0"
+                    className="flex items-center justify-between gap-3 text-xs py-1.5 border-b border-neutral-100 last:border-0"
                   >
-                    <span className="text-neutral-800">{item.name}</span>
-                    <span className="font-bold bg-neutral-100 px-2 py-0.5 rounded-xs">
+                    <span className="text-neutral-800 truncate min-w-0">
+                      {item.name}
+                    </span>
+                    <span className="font-bold bg-neutral-100 px-2 py-0.5 rounded-xs shrink-0">
                       {item.count}
                     </span>
                   </div>
@@ -588,8 +594,8 @@ export default function AnalyticsDashboardPage() {
           </div>
 
           {/* Devices */}
-          <div className="bg-white border border-neutral-200 p-5 rounded-lg space-y-3">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-700">
+          <div className="bg-white border border-neutral-200 p-4 sm:p-5 rounded-lg space-y-3 min-w-0">
+            <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-neutral-700">
               Devices Breakdown
             </h2>
             {stats.devices.length === 0 ? (
@@ -598,20 +604,52 @@ export default function AnalyticsDashboardPage() {
               </p>
             ) : (
               <div className="space-y-2.5">
-                {stats.devices.map((item) => (
+                {stats.devices.map((item) => {
+                  const isPhone = /mobile|android|iphone/i.test(item.name);
+                  return (
+                    <div
+                      key={item.name}
+                      className="flex items-center justify-between gap-3 text-xs py-1.5 border-b border-neutral-100 last:border-0"
+                    >
+                      <span className="inline-flex items-center gap-2 font-medium text-neutral-800 truncate min-w-0">
+                        {isPhone ? (
+                          <Smartphone className="h-4 w-4 text-neutral-500 shrink-0" />
+                        ) : (
+                          <Monitor className="h-4 w-4 text-neutral-500 shrink-0" />
+                        )}
+                        <span className="truncate">{item.name}</span>
+                      </span>
+                      <span className="font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-xs shrink-0">
+                        {item.count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Browsers */}
+          <div className="bg-white border border-neutral-200 p-4 sm:p-5 rounded-lg space-y-3 lg:col-span-2 min-w-0">
+            <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
+              <Compass className="h-4 w-4 text-neutral-500 shrink-0" />
+              <span>Browsers Breakdown</span>
+            </h2>
+            {stats.browsers.length === 0 ? (
+              <p className="text-xs text-neutral-400 py-6 text-center">
+                No browser data yet.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3">
+                {stats.browsers.map((item) => (
                   <div
                     key={item.name}
-                    className="flex items-center justify-between text-xs py-1.5 border-b border-neutral-100 last:border-0"
+                    className="flex items-center justify-between text-xs p-2.5 rounded-md bg-neutral-50 border border-neutral-200/80"
                   >
-                    <span className="inline-flex items-center gap-2 font-medium text-neutral-800">
-                      {item.name === "Mobile" ? (
-                        <Smartphone className="h-4 w-4 text-neutral-500" />
-                      ) : (
-                        <Monitor className="h-4 w-4 text-neutral-500" />
-                      )}
+                    <span className="font-semibold text-neutral-800 truncate pr-2">
                       {item.name}
                     </span>
-                    <span className="font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-xs">
+                    <span className="font-bold bg-purple-100 text-purple-800 px-2 py-0.5 rounded-xs shrink-0">
                       {item.count}
                     </span>
                   </div>

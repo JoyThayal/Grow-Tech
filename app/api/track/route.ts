@@ -35,14 +35,17 @@ function isBot(userAgent: string): boolean {
   return botPattern.test(userAgent);
 }
 
-// ডিভাইস টাইপ বের করা
+// নির্দিষ্ট ডিভাইস ও OS-এর নাম বের করা
 function getDeviceType(userAgent: string): string {
-  if (/tablet|ipad|playbook|silk/i.test(userAgent)) return "Tablet";
-  if (
-    /mobile|iphone|ipod|android|blackberry|opera mini|iemobile/i.test(userAgent)
-  )
-    return "Mobile";
-  return "Desktop";
+  if (/ipad|tablet|playbook|silk/i.test(userAgent)) return "iPad / Tablet";
+  if (/android/i.test(userAgent)) return "Android Phone";
+  if (/iphone|ipod/i.test(userAgent)) return "iPhone";
+  if (/windows/i.test(userAgent)) return "Windows PC";
+  if (/macintosh|mac os/i.test(userAgent)) return "MacBook / Mac";
+  if (/linux/i.test(userAgent)) return "Linux PC";
+  if (/mobile|blackberry|opera mini|iemobile/i.test(userAgent))
+    return "Mobile Device";
+  return "Desktop PC";
 }
 
 // ব্রাউজারের নাম বের করা

@@ -21,11 +21,10 @@ export default function TrafficTrendChart({ data }: TrafficTrendChartProps) {
 
   const maxVal = Math.max(1, ...data.map((d) => Math.max(d.views, d.visitors)));
 
-  // SVG Line/Area গ্রাফের জন্য পয়েন্ট হিসাব
   const svgWidth = 800;
   const svgHeight = 200;
-  const padX = 24;
-  const padY = 24;
+  const padX = 28;
+  const padY = 20;
   const plotW = svgWidth - padX * 2;
   const plotH = svgHeight - padY * 2;
 
@@ -38,7 +37,6 @@ export default function TrafficTrendChart({ data }: TrafficTrendChartProps) {
     return { x, y };
   };
 
-  // স্মুথ কার্ভ পাথ তৈরি করার ফাংশন (Cubic Bezier)
   const buildSmoothPath = (points: { x: number; y: number }[]) => {
     if (points.length === 0) return "";
     if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
@@ -73,11 +71,10 @@ export default function TrafficTrendChart({ data }: TrafficTrendChartProps) {
         } L ${visitorPoints[0].x} ${padY + plotH} Z`
       : "";
 
-  // পুরো গ্রাফ জুড়ে মাউস সরালে স্মুথলি নিকটতম তারিখ বের করার ফাংশন
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const updatePointerIndex = (clientX: number) => {
     if (!chartAreaRef.current || data.length === 0) return;
     const rect = chartAreaRef.current.getBoundingClientRect();
-    const relX = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
+    const relX = Math.max(0, Math.min(clientX - rect.left, rect.width));
     if (data.length === 1) {
       setHoveredIdx(0);
       return;
@@ -87,43 +84,46 @@ export default function TrafficTrendChart({ data }: TrafficTrendChartProps) {
     setHoveredIdx(nearestIdx);
   };
 
-  const activeItem = hoveredIdx !== null ? data[hoveredIdx] : null;
+  // হোভার না করলে সর্বশেষ দিনের ডেটা দেখাবে, হোভার করলে ওই দিনের ডেটা দেখাবে (জিরো লেআউট জাম্প!)
+  const displayIdx = hoveredIdx !== null ? hoveredIdx : data.length - 1;
+  const displayItem = data[displayIdx] || null;
   const activeLeftPct =
     hoveredIdx !== null
       ? data.length === 1
         ? 50
-        : 3 + (hoveredIdx / (data.length - 1)) * 94
+        : (padX / svgWidth) * 100 +
+          (hoveredIdx / (data.length - 1)) * ((plotW / svgWidth) * 100)
       : 0;
 
   return (
-    <div className="bg-white border border-neutral-200 p-5 rounded-lg space-y-4">
-      {/* হেডার, লেজেন্ড এবং Line / Bar সুইচ */}
+    <div className="bg-white border border-neutral-200 p-4 sm:p-5 rounded-lg space-y-3">
+      {/* হেডার ও টগল বাটন */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-800 flex items-center gap-2">
-            <TrendingUp className="h-4 w-4 text-emerald-600" />
+          <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-neutral-800 flex items-center gap-2">
+            <TrendingUp className="h-4 w-4 text-emerald-600 shrink-0" />
             <span>Daily Traffic Overview</span>
           </h2>
-          <p className="text-xs text-neutral-400 mt-0.5">
+          <p className="text-[11px] sm:text-xs text-neutral-400 mt-0.5">
             Day-by-day trend of page views and unique visitors
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center justify-between sm:justify-end gap-3">
           {/* কালার লেজেন্ড */}
-          <div className="flex items-center gap-3.5 text-xs font-medium">
+          <div className="flex items-center gap-3 text-[11px] sm:text-xs font-medium">
             <div className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-              <span className="text-neutral-700">Page Views</span>
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0" />
+              <span className="text-neutral-700">Views</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
-              <span className="text-neutral-700">Unique Visitors</span>
+              <span className="h-2.5 w-2.5 rounded-full bg-blue-500 shrink-0" />
+              <span className="text-neutral-700">Visitors</span>
             </div>
           </div>
 
-          {/* Line / Bar টগল বাটন */}
-          <div className="inline-flex rounded-md border border-neutral-200 bg-neutral-100 p-0.5">
+          {/* Graph / Bar টগল বাটন */}
+          <div className="inline-flex rounded-md border border-neutral-200 bg-neutral-100 p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => setChartType("line")}
@@ -152,42 +152,48 @@ export default function TrafficTrendChart({ data }: TrafficTrendChartProps) {
         </div>
       </div>
 
-      {/* ডেটা না থাকলে */}
+      {/* ফিক্সড স্ট্যাটাস বার (গ্রাফের কোনো লাইন বা লেখা কখনোই ঢেকে যাবে না) */}
+      {displayItem && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md bg-neutral-50 border border-neutral-200/80 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-neutral-200/70 text-neutral-700 font-semibold">
+              {hoveredIdx !== null ? "Selected" : "Latest"}
+            </span>
+            <span className="font-semibold text-neutral-800">
+              {displayItem.fullDate}
+            </span>
+          </div>
+          <div className="flex items-center gap-4">
+            <span className="text-emerald-700 font-medium">
+              Page Views:{" "}
+              <b className="text-emerald-600">{displayItem.views}</b>
+            </span>
+            <span className="text-blue-700 font-medium">
+              Visitors: <b className="text-blue-600">{displayItem.visitors}</b>
+            </span>
+          </div>
+        </div>
+      )}
+
       {data.length === 0 ? (
-        <div className="h-52 flex items-center justify-center text-xs text-neutral-400 border border-dashed border-neutral-200 rounded-md">
+        <div className="h-44 sm:h-52 flex items-center justify-center text-xs text-neutral-400 border border-dashed border-neutral-200 rounded-md">
           No daily traffic data available for this date range yet.
         </div>
       ) : chartType === "line" ? (
-        /* ১. SILK-SMOOTH LINE / AREA GRAPH ভিউ */
-        <div className="relative pt-2 select-none">
+        /* ১. একদম পরিষ্কার SMOOTH LINE / AREA GRAPH */
+        <div className="relative pt-1 select-none">
           <div
             ref={chartAreaRef}
-            onMouseMove={handleMouseMove}
+            onMouseMove={(e) => updatePointerIndex(e.clientX)}
+            onTouchStart={(e) => {
+              if (e.touches[0]) updatePointerIndex(e.touches[0].clientX);
+            }}
+            onTouchMove={(e) => {
+              if (e.touches[0]) updatePointerIndex(e.touches[0].clientX);
+            }}
             onMouseLeave={() => setHoveredIdx(null)}
-            className="relative w-full h-56 cursor-crosshair"
+            className="relative w-full h-44 sm:h-52 cursor-crosshair touch-pan-y"
           >
-            {/* ফ্লোটিং টুলটিপ (কোনো লেআউট লাফাবে না) */}
-            {activeItem && (
-              <div
-                style={{
-                  left: `${Math.min(Math.max(activeLeftPct, 12), 88)}%`,
-                }}
-                className="absolute top-1 -translate-x-1/2 z-20 pointer-events-none transition-all duration-150 ease-out bg-neutral-950/95 backdrop-blur-xs text-white text-[11px] px-3 py-1.5 rounded-md shadow-lg border border-neutral-800 whitespace-nowrap"
-              >
-                <p className="font-semibold text-neutral-300 border-b border-neutral-800 pb-0.5 mb-1">
-                  {activeItem.fullDate}
-                </p>
-                <div className="flex items-center gap-3">
-                  <span className="text-emerald-400">
-                    Views: <b>{activeItem.views}</b>
-                  </span>
-                  <span className="text-blue-400">
-                    Visitors: <b>{activeItem.visitors}</b>
-                  </span>
-                </div>
-              </div>
-            )}
-
             <svg
               viewBox={`0 0 ${svgWidth} ${svgHeight}`}
               className="w-full h-full overflow-visible"
@@ -195,16 +201,15 @@ export default function TrafficTrendChart({ data }: TrafficTrendChartProps) {
             >
               <defs>
                 <linearGradient id="gtViewGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.28" />
+                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.25" />
                   <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
                 </linearGradient>
                 <linearGradient id="gtVisitorGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.22" />
+                  <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.2" />
                   <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.0" />
                 </linearGradient>
               </defs>
 
-              {/* হরাইজন্টাল গ্রিড লাইন */}
               {[0, 0.5, 1].map((ratio) => {
                 const y = padY + plotH * ratio;
                 return (
@@ -221,7 +226,6 @@ export default function TrafficTrendChart({ data }: TrafficTrendChartProps) {
                 );
               })}
 
-              {/* গ্রেডিয়েন্ট এরিয়া শেড */}
               {viewAreaPath && (
                 <path d={viewAreaPath} fill="url(#gtViewGrad)" />
               )}
@@ -229,7 +233,6 @@ export default function TrafficTrendChart({ data }: TrafficTrendChartProps) {
                 <path d={visitorAreaPath} fill="url(#gtVisitorGrad)" />
               )}
 
-              {/* স্মুথ লাইন পাথ */}
               <path
                 d={viewLinePath}
                 fill="none"
@@ -246,18 +249,21 @@ export default function TrafficTrendChart({ data }: TrafficTrendChartProps) {
               />
             </svg>
 
-            {/* স্মুথ ভার্টিক্যাল ট্র্যাকার লাইন */}
+            {/* ভার্টিক্যাল ট্র্যাকার লাইন */}
             {hoveredIdx !== null && (
               <div
                 style={{ left: `${activeLeftPct}%` }}
-                className="absolute top-3 bottom-3 w-px bg-neutral-300/80 pointer-events-none transition-all duration-150 ease-out"
+                className="absolute top-2 bottom-2 w-px bg-neutral-400/70 pointer-events-none transition-all duration-100 ease-out"
               />
             )}
 
             {/* সব ডেটা পয়েন্টের ডট */}
             {data.map((item, idx) => {
               const leftPct =
-                data.length === 1 ? 50 : 3 + (idx / (data.length - 1)) * 94;
+                data.length === 1
+                  ? 50
+                  : (padX / svgWidth) * 100 +
+                    (idx / (data.length - 1)) * ((plotW / svgWidth) * 100);
               const viewTopPct =
                 ((padY + plotH - (item.views / maxVal) * plotH) / svgHeight) *
                 100;
@@ -273,19 +279,17 @@ export default function TrafficTrendChart({ data }: TrafficTrendChartProps) {
                   style={{ left: `${leftPct}%` }}
                   className="absolute inset-y-0 -translate-x-1/2 pointer-events-none"
                 >
-                  {/* Page Views ডট */}
                   <span
                     style={{ top: `${viewTopPct}%` }}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500 ring-2 ring-white transition-all duration-150 ease-out ${
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500 ring-2 ring-white transition-all duration-100 ease-out ${
                       isActive
                         ? "h-3.5 w-3.5 shadow-[0_0_8px_#10b981]"
                         : "h-2.5 w-2.5"
                     }`}
                   />
-                  {/* Unique Visitors ডট */}
                   <span
                     style={{ top: `${visTopPct}%` }}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-500 ring-2 ring-white transition-all duration-150 ease-out ${
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-500 ring-2 ring-white transition-all duration-100 ease-out ${
                       isActive
                         ? "h-3.5 w-3.5 shadow-[0_0_8px_#3b82f6]"
                         : "h-2 w-2"
@@ -296,26 +300,42 @@ export default function TrafficTrendChart({ data }: TrafficTrendChartProps) {
             })}
           </div>
 
-          {/* নিচের তারিখ লেবেল */}
-          <div className="flex justify-between px-[3%] pt-2 border-t border-neutral-100">
-            {data.map((item, idx) => (
-              <span
-                key={item.fullDate}
-                className={`text-[10px] font-mono text-center transition-colors duration-150 ${
-                  hoveredIdx === idx
-                    ? "text-neutral-950 font-bold"
-                    : "text-neutral-500"
-                }`}
-              >
-                {item.dateLabel}
-              </span>
-            ))}
+          {/* প্রতিটি তারিখ ঠিক তার পয়েন্টের নিচেই সোজাসুজি বসানো */}
+          <div className="relative h-6 border-t border-neutral-100 mt-1">
+            {data.map((item, idx) => {
+              const leftPct =
+                data.length === 1
+                  ? 50
+                  : (padX / svgWidth) * 100 +
+                    (idx / (data.length - 1)) * ((plotW / svgWidth) * 100);
+              const showOnMobile =
+                data.length <= 6 ||
+                idx === 0 ||
+                idx === data.length - 1 ||
+                idx % 2 === 0;
+
+              return (
+                <span
+                  key={item.fullDate}
+                  style={{ left: `${leftPct}%` }}
+                  className={`absolute top-1.5 -translate-x-1/2 whitespace-nowrap text-[9px] sm:text-[10px] font-mono transition-colors duration-150 ${
+                    !showOnMobile ? "hidden sm:inline" : ""
+                  } ${
+                    hoveredIdx === idx
+                      ? "text-neutral-950 font-bold"
+                      : "text-neutral-500"
+                  }`}
+                >
+                  {item.dateLabel}
+                </span>
+              );
+            })}
           </div>
         </div>
       ) : (
-        /* ২. SMOOTH BAR CHART ভিউ */
-        <div className="relative pt-8 pb-2 select-none">
-          <div className="absolute inset-x-0 top-8 bottom-8 flex flex-col justify-between pointer-events-none">
+        /* ২. পরিষ্কার BAR CHART ভিউ (কোনো ওভারল্যাপ ছাড়াই) */
+        <div className="relative pt-4 pb-1 select-none">
+          <div className="absolute inset-x-0 top-4 bottom-7 flex flex-col justify-between pointer-events-none">
             {[1, 0.5, 0].map((step) => (
               <div
                 key={step}
@@ -328,7 +348,7 @@ export default function TrafficTrendChart({ data }: TrafficTrendChartProps) {
             ))}
           </div>
 
-          <div className="relative h-48 pl-7 flex items-end gap-1.5 sm:gap-2.5 overflow-x-auto">
+          <div className="relative h-44 sm:h-48 pl-6 sm:pl-7 flex items-end gap-1.5 sm:gap-2.5 overflow-x-auto pb-1">
             {data.map((item, idx) => {
               const viewHeightPct = Math.max(
                 item.views > 0 ? 6 : 0,
@@ -344,41 +364,25 @@ export default function TrafficTrendChart({ data }: TrafficTrendChartProps) {
                 <div
                   key={item.fullDate}
                   onMouseEnter={() => setHoveredIdx(idx)}
+                  onClick={() => setHoveredIdx(isHovered ? null : idx)}
                   onMouseLeave={() => setHoveredIdx(null)}
-                  className="flex-1 min-w-7 h-full flex flex-col justify-end items-center relative cursor-pointer"
+                  className={`flex-1 min-w-[30px] h-full flex flex-col justify-end items-center relative cursor-pointer rounded-xs transition-colors ${
+                    isHovered ? "bg-neutral-100/70" : ""
+                  }`}
                 >
-                  {/* স্মুথ ফেড টুলটিপ */}
-                  <div
-                    className={`absolute -top-9 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap bg-neutral-950 text-white text-[11px] px-2.5 py-1.5 rounded shadow-xl pointer-events-none transition-all duration-150 ease-out ${
-                      isHovered
-                        ? "opacity-100 translate-y-0"
-                        : "opacity-0 translate-y-1"
-                    }`}
-                  >
-                    <p className="font-semibold text-neutral-300 border-b border-neutral-800 pb-0.5 mb-0.5">
-                      {item.fullDate}
-                    </p>
-                    <p className="text-emerald-400">
-                      Views: <b>{item.views}</b>
-                    </p>
-                    <p className="text-blue-400">
-                      Visitors: <b>{item.visitors}</b>
-                    </p>
-                  </div>
-
                   <div className="w-full h-[85%] flex items-end justify-center gap-1 px-0.5">
                     <div
                       style={{ height: `${viewHeightPct}%` }}
-                      className="w-2.5 sm:w-3.5 bg-emerald-500 hover:bg-emerald-400 rounded-t-xs transition-all duration-200 ease-out"
+                      className="w-2 sm:w-3.5 bg-emerald-500 hover:bg-emerald-400 rounded-t-xs transition-all duration-200 ease-out"
                     />
                     <div
                       style={{ height: `${visitorHeightPct}%` }}
-                      className="w-2.5 sm:w-3.5 bg-blue-500 hover:bg-blue-400 rounded-t-xs transition-all duration-200 ease-out"
+                      className="w-2 sm:w-3.5 bg-blue-500 hover:bg-blue-400 rounded-t-xs transition-all duration-200 ease-out"
                     />
                   </div>
 
                   <span
-                    className={`text-[10px] font-mono mt-2 truncate max-w-full transition-colors duration-150 ${
+                    className={`text-[9px] sm:text-[10px] font-mono mt-2 truncate max-w-full transition-colors duration-150 ${
                       isHovered
                         ? "text-neutral-950 font-bold"
                         : "text-neutral-500"
